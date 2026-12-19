@@ -1,0 +1,46 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: inventory-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${DB_NAME:-inventorydb}
+      MYSQL_USER: ${DB_USER:-inventory_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-inventory_pass}
+    ports:
+      - "3308:3306"            # host 3308 -> container 3306 (avoids clash with a local MySQL)
+    volumes:
+      - inventory_db_data:/var/lib/mysql
+    networks:
+      - inventory-net
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  app:
+    build: .
+    container_name: inventory-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy     # start the app only after MySQL is ready
+    environment:
+      DB_HOST: mysql                   # the service name is the hostname inside the compose network
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-inventorydb}
+      DB_USER: ${DB_USER:-inventory_user}
+      DB_PASSWORD: ${DB_PASSWORD:-inventory_pass}
+    ports:
+      - "8080:8080"
+    networks:
+      - inventory-net
+
+networks:
+  inventory-net:
+
+volumes:
+  inventory_db_data:
